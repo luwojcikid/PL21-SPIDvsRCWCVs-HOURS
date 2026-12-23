@@ -1,0 +1,461 @@
+<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Porównanie RCP HR i RCWC v4</title><style>
+:root{font-family:Segoe UI,Arial;color:#1b2940;background:#f3f6fb}body{margin:0}.wrap{max-width:1450px;margin:auto;padding:28px}h1{margin:0;font-size:28px}p{color:#5d6b80}.panel,.card{background:white;border:1px solid #dfe6f0;border-radius:12px;padding:20px;box-shadow:0 3px 14px #1e355009}.uploads,.cards,.filters{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}.uploads{margin:20px 0}.upload{border:2px dashed #b6c8df;padding:17px;border-radius:9px}.upload strong{display:block;margin-bottom:8px}input,select,button{box-sizing:border-box;font:inherit;padding:10px;border:1px solid #ccd7e5;border-radius:7px;max-width:100%}input[type=file]{padding:6px;width:100%}button{background:#1662cf;color:white;border:0;cursor:pointer;font-weight:600}button.secondary{background:#e8effb;color:#174e9e}button:disabled{opacity:.5}.actions{display:flex;gap:10px;flex-wrap:wrap;margin:15px 0}.card{padding:15px}.card b{font-size:26px;display:block;color:#175cc1}.card span{font-size:13px;color:#536279}.filters{margin:20px 0 12px}.tablewrap{overflow:auto;max-height:62vh;border:1px solid #dce5f0;border-radius:8px}table{border-collapse:collapse;width:100%;font-size:13px;background:white}th{position:sticky;top:0;background:#eaf1fa;text-align:left;white-space:nowrap;z-index:1}td,th{padding:10px;border-bottom:1px solid #edf1f6}td.num{text-align:right;white-space:nowrap}.badge{display:inline-block;padding:4px 8px;border-radius:5px;background:#fff0d6;color:#81510a}.bad{background:#ffe5e5;color:#a52c2c}.ok{background:#dff5e8;color:#176b3e}.notice{font-size:13px;line-height:1.55}.error{color:#aa2626;white-space:pre-wrap}footer{margin-top:18px;font-size:12px;color:#64758a}
+.date-picker{position:relative;min-width:220px}.date-picker summary{cursor:pointer;background:white;border:1px solid #ccd7e5;border-radius:7px;padding:10px;list-style:none}.date-picker[open]{z-index:5}.date-controls,.date-list{background:#fff;border:1px solid #dfe6f0;padding:10px}.date-controls{display:flex;gap:6px;flex-wrap:wrap}.date-controls button{font-size:12px;padding:7px}.date-list{max-height:220px;overflow:auto;box-shadow:0 6px 12px #1e355022}.date-list label{display:flex;gap:8px;align-items:center;padding:5px}.date-list input{width:auto;margin:0}</style></head><body><main class="wrap"><h1>Porównanie RCP HR i RCWC <small>v4</small></h1><p>Sprawdź, kto ma wykazany czas pracy w HR, a nie ma czasu w RCWC, oraz porównaj godziny dla każdego dnia.</p><section class="panel"><div class="uploads"><label class="upload"><strong>1. Plik RCP HR</strong><small>Kolumny: PAYROLL_ID, PAYROLL_DATE, CATEGORY, PAID_TIME</small><br><br><input id="hr" type="file" accept=".xlsx"></label><label class="upload"><strong>2. Plik RCWC</strong><small>Kolumny: PAYROLL_ID, DATE, TIME, HR_TASK</small><br><br><input id="rc" type="file" accept=".xlsx"></label></div><div class="actions"><button id="run">Porównaj pliki</button><button id="export" class="secondary" disabled>Eksportuj wyniki do Excela (.xlsx)</button></div><div id="message" class="notice">Wybierz oba pliki Excel (.xlsx). Dane są przetwarzane lokalnie w przeglądarce.</div></section><div id="results" hidden><div class="cards" style="margin-top:18px" id="cards"></div><section class="panel" style="margin-top:18px"><div class="notice">Porównanie według <b>PAYROLL_ID + dnia + SAP_CODE</b>. HR: tylko kategoria „Czas pracy”. RCWC: suma wszystkich zadań, w tym przerw. Godziny są wartościami dziesiętnymi; niewielkie różnice do 0,01 h traktowane są jako zgodne. Wiersze Total i informacje o filtrach są pomijane. Wskaźnik = suma RCWC ÷ suma czasu pracy HR × 100%. Pozycje bez ID są pokazane do sprawdzenia i nie są łączone.</div><div class="filters"><input id="search" placeholder="Szukaj osoby, ID lub lokalizacji"><select id="status"><option value="all">Wszystkie wyniki</option><option value="brak">Brak czasu w RCWC</option><option value="roznica">Różnica godzin</option><option value="rc">Tylko RCWC</option><option value="zgodne">Godziny zgodne</option><option value="nieob">Nieobecności / inne kategorie HR</option><option value="id">Brak ID lub daty</option></select><details class="date-picker" id="weekPicker"><summary id="weekLabel">Tygodnie: wszystkie</summary><div class="date-controls"><button type="button" class="secondary" id="selectAllWeeks">Zaznacz wszystkie</button><button type="button" class="secondary" id="clearWeeks">Odznacz wszystkie</button></div><div id="weekList" class="date-list"></div></details><details class="date-picker" id="datePicker"><summary id="dateLabel">Daty: wszystkie</summary><div class="date-controls"><button type="button" class="secondary" id="selectAllDates">Zaznacz wszystkie</button><button type="button" class="secondary" id="clearDates">Odznacz wszystkie</button></div><div id="dateList" class="date-list"></div></details></div><p class="notice">Filtry tygodni i dat działają łącznie: wynik musi należeć do zaznaczonego tygodnia i zaznaczonego dnia. Tygodnie liczone są według ISO (poniedziałek–niedziela).</p><p class="notice">Procent przy kategorii = (godziny pracy HR w kategorii − godziny RCWC w kategorii) ÷ wszystkie godziny pracy HR × 100%. Dodatni wynik oznacza przewagę HR, ujemny przewagę RCWC. Nieobecność bez pracy i bez czasu w RCWC ma 0 godzin różnicy i nie jest niezgodnością.</p><p id="count"></p><div class="tablewrap"><table><thead><tr><th>Data</th><th>ID pracownika</th><th>Pracownik</th><th>Lokalizacja</th><th>Godziny HR</th><th>Godziny RCWC</th><th>Różnica HR − RCWC</th><th>Status</th><th>Kategorie HR</th></tr></thead><tbody id="body"></tbody></table></div></section><section class="panel" style="margin-top:18px"><h2>Podsumowanie kategorii</h2><p>Porównanie godzin i udział różnicy w łącznym czasie pracy HR. Wybór tygodni, dat i wyszukiwanie zmieniają podstawę, filtr statusu nie. Różnice dodatnie i ujemne mogą się wzajemnie kompensować.</p><div class="tablewrap"><table><thead><tr><th>Kategoria</th><th>Godziny HR</th><th>Godziny RCWC</th><th>Różnica HR − RCWC</th><th>Różnica / łączne HR</th></tr></thead><tbody id="categories"></tbody></table></div></section><section class="panel" style="margin-top:18px"><h2>Podsumowanie według dni</h2><p>Sumy zależą od wyszukiwania, zaznaczonych tygodni i dat. Filtr statusu dotyczy tylko tabeli szczegółowej oraz arkusza „Szczegóły” w eksporcie Excel.</p><div class="tablewrap"><table><thead><tr><th>Data</th><th>Godziny HR</th><th>Godziny RCWC</th><th>Różnica HR − RCWC</th><th>RCWC / HR</th><th>Brak czasu w RCWC</th></tr></thead><tbody id="days"></tbody></table></div></section><section class="panel" style="margin-top:18px"><h2>Podsumowanie pracowników za cały okres</h2><p>Jedna osoba może występować w kilku dniach. Sumy obejmują cały wybrany okres.</p><div class="tablewrap"><table><thead><tr><th>ID</th><th>Pracownik</th><th>Lokalizacja</th><th>Dni</th><th>Godziny HR</th><th>Godziny RCWC</th><th>Różnica HR − RCWC</th><th>RCWC / HR</th><th>Dni bez czasu w RCWC</th></tr></thead><tbody id="people"></tbody></table></div></section></div><footer>Uwaga: plik RCWC zawiera sumy czasu zadań, a nie godziny wejścia i wyjścia. Brak czasu w RCWC wskazuje brak zapisu w dostarczonym pliku, nie ustala przyczyny.</footer></main><script>
+'use strict';
+
+// PORÓWNANIE RCP HR I RCWC
+// Pliki zostają na komputerze. Każdy wiersz szczegółów oznacza osobę,
+// dzień i lokalizację. Suma RCWC obejmuje wszystkie zadania, także przerwy.
+const pole = id => document.getElementById(id);
+let wyniki = [];
+let podsumowanieDni = [];
+let podsumowanieOsob = [];
+
+function bezpiecznyTekst(value) {
+  return String(value ?? '').replace(/[&<>"']/g, znak => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[znak]);
+}
+function tekst(value) { return String(value ?? '').trim(); }
+function duze(value) { return tekst(value).toUpperCase(); }
+function liczba(value) {
+  const n = Number(tekst(value).replace(',', '.'));
+  return Number.isFinite(n) ? n : 0;
+}
+function godziny(value) {
+  const wyswietlana = Math.abs(value) < 0.005 ? 0 : value;
+  return wyswietlana.toLocaleString('pl-PL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+function procent(rcwc, hr) {
+  return hr > 0 ? godziny(rcwc / hr * 100) + '%' : '—';
+}
+function identyfikator(value) {
+  const id = tekst(value);
+  return /^\d+\.0+$/.test(id) ? id.replace(/\.0+$/, '') : id;
+}
+function dataISO(value) {
+  const data = tekst(value);
+  if (/^\d+(\.\d+)?$/.test(data)) {
+    const numer = Number(data);
+    if (numer > 20000 && numer < 100000) {
+      return new Date(Date.UTC(1899, 11, 30) + Math.floor(numer) * 86400000).toISOString().slice(0, 10);
+    }
+  }
+  let wynik = data.match(/^\d{4}-\d{2}-\d{2}/);
+  if (wynik) return wynik[0];
+  wynik = data.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);
+  return wynik ? `${wynik[3]}-${wynik[2].padStart(2, '0')}-${wynik[1].padStart(2, '0')}` : '';
+}
+
+// ODCZYT PLIKU XLSX: format Excel jest archiwum ZIP z plikami XML.
+function wezXML(zawartosc) {
+  const dokument = new DOMParser().parseFromString(zawartosc, 'application/xml');
+  if (dokument.querySelector('parsererror')) throw Error('Błąd odczytu struktury pliku Excel.');
+  return dokument;
+}
+function elementy(element, nazwa) { return [...element.getElementsByTagNameNS('*', nazwa)]; }
+function dekoduj(bajty) { return new TextDecoder().decode(bajty); }
+async function rozpakuj(buffer) {
+  const bajty = new Uint8Array(buffer);
+  const widok = new DataView(buffer);
+  let koniec = -1;
+  for (let i = bajty.length - 22; i >= Math.max(0, bajty.length - 65557); i--) {
+    if (widok.getUint32(i, true) === 0x06054b50) { koniec = i; break; }
+  }
+  if (koniec < 0) throw Error('Plik nie jest poprawnym plikiem XLSX.');
+  const ilosc = widok.getUint16(koniec + 10, true);
+  let pozycja = widok.getUint32(koniec + 16, true);
+  const pliki = {};
+  for (let i = 0; i < ilosc; i++) {
+    if (widok.getUint32(pozycja, true) !== 0x02014b50) throw Error('Niepoprawna zawartość pliku XLSX.');
+    const metoda = widok.getUint16(pozycja + 10, true);
+    const rozmiar = widok.getUint32(pozycja + 20, true);
+    const dlugoscNazwy = widok.getUint16(pozycja + 28, true);
+    const dodatkowe = widok.getUint16(pozycja + 30, true);
+    const komentarz = widok.getUint16(pozycja + 32, true);
+    const adres = widok.getUint32(pozycja + 42, true);
+    const nazwa = dekoduj(bajty.slice(pozycja + 46, pozycja + 46 + dlugoscNazwy));
+    const start = adres + 30 + widok.getUint16(adres + 26, true) + widok.getUint16(adres + 28, true);
+    let dane = bajty.slice(start, start + rozmiar);
+    if (metoda === 8) {
+      try {
+        const strumien = new Blob([dane]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        dane = new Uint8Array(await new Response(strumien).arrayBuffer());
+      } catch (blad) {
+        throw Error('Nie można rozpakować XLSX. Użyj aktualnej przeglądarki Chrome lub Edge.');
+      }
+    } else if (metoda !== 0) throw Error('Nieobsługiwana kompresja pliku XLSX.');
+    pliki[nazwa] = dekoduj(dane);
+    pozycja += 46 + dlugoscNazwy + dodatkowe + komentarz;
+  }
+  return pliki;
+}
+async function wczytajExcel(plik, wymaganeKolumny) {
+  const pliki = await rozpakuj(await plik.arrayBuffer());
+  const skoroszyt = wezXML(pliki['xl/workbook.xml']);
+  const arkusz = elementy(skoroszyt, 'sheet')[0];
+  if (!arkusz) throw Error('Brak arkusza w pliku ' + plik.name);
+  const id = arkusz.getAttribute('r:id') || arkusz.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
+  const relacje = wezXML(pliki['xl/_rels/workbook.xml.rels']);
+  const relacja = elementy(relacje, 'Relationship').find(r => r.getAttribute('Id') === id);
+  if (!relacja) throw Error('Nie znaleziono pierwszego arkusza: ' + plik.name);
+  let sciezka = relacja.getAttribute('Target').replace(/^\//, '');
+  if (!sciezka.startsWith('xl/')) sciezka = 'xl/' + sciezka;
+  sciezka = sciezka.replace(/xl\/\.\//, 'xl/');
+  if (!pliki[sciezka]) throw Error('Nie można otworzyć arkusza w pliku ' + plik.name);
+  const teksty = pliki['xl/sharedStrings.xml']
+    ? elementy(wezXML(pliki['xl/sharedStrings.xml']), 'si').map(si => elementy(si, 't').map(t => t.textContent).join(''))
+    : [];
+  const wiersze = elementy(wezXML(pliki[sciezka]), 'row').map(wiersz => {
+    const komorki = [];
+    let nastepnaKolumna = 0;
+    for (const komorka of elementy(wiersz, 'c')) {
+      // Eksport źródłowy często nie zawiera adresów A1, B1 itd.
+      // Wtedy komórki odczytujemy kolejno, również te puste.
+      const litery = ((komorka.getAttribute('r') || '').match(/^[A-Z]+/) || [''])[0];
+      let kolumna = 0;
+      for (const litera of litery) kolumna = kolumna * 26 + litera.charCodeAt(0) - 64;
+      if (!kolumna) kolumna = nastepnaKolumna + 1;
+      nastepnaKolumna = kolumna;
+      const typ = komorka.getAttribute('t');
+      const wartosc = elementy(komorka, 'v')[0]?.textContent ?? '';
+      komorki[kolumna - 1] = typ === 's' ? (teksty[+wartosc] ?? '')
+        : typ === 'inlineStr' ? elementy(komorka, 't').map(t => t.textContent).join('') : wartosc;
+    }
+    return komorki;
+  });
+  const indeksNaglowka = wiersze.findIndex(w => wymaganeKolumny.every(k => w.some(x => duze(x) === k)));
+  if (indeksNaglowka < 0) throw Error('Plik „' + plik.name + '” nie zawiera kolumn: ' + wymaganeKolumny.join(', ') + '. Sprawdź, czy pliki wybrano we właściwych polach.');
+  const naglowki = wiersze[indeksNaglowka].map(duze);
+  return wiersze.slice(indeksNaglowka + 1)
+    .filter(w => w.some(x => tekst(x)))
+    .map(w => Object.fromEntries(naglowki.map((n, i) => [n, w[i] ?? ''])));
+}
+
+// W raporcie źródłowym są wiersze Total oraz opis filtrów — pomijamy je.
+function wierszTechniczny(wiersz, zrodlo) {
+  const pierwsza = duze(zrodlo === 'hr' ? wiersz.SAP_CODE : wiersz.DATE);
+  return pierwsza === 'TOTAL' || pierwsza.startsWith('ZASTOSOWANE FILTRY:');
+}
+function porownaj(hr, rcwc) {
+  const mapa = new Map();
+  let licznikBrakow = 0;
+  function dodaj(wiersz, zrodlo) {
+    if (wierszTechniczny(wiersz, zrodlo)) return;
+    const id = identyfikator(wiersz.PAYROLL_ID);
+    const dzien = dataISO(zrodlo === 'hr' ? wiersz.PAYROLL_DATE : wiersz.DATE);
+    const lokalizacja = duze(wiersz.SAP_CODE);
+    // Brak ID lub daty nie może łączyć dwóch różnych osób w jeden wynik.
+    const klucz = id && dzien ? [id, dzien, lokalizacja].join('|') : 'brak-' + licznikBrakow++;
+    const pozycja = mapa.get(klucz) || {
+      id, dzien, lokalizacja, nazwa: '', hr: 0, rcwc: 0,
+      maPrace: false, maRCWC: false, kategorie: new Set(), blad: !id || !dzien
+    };
+    pozycja.nazwa ||= tekst(wiersz.NAME);
+    if (zrodlo === 'hr') {
+      const kategoria = tekst(wiersz.CATEGORY);
+      pozycja.kategorie.add(kategoria || '(brak kategorii)');
+      if (duze(kategoria) === 'CZAS PRACY') {
+        pozycja.hr += liczba(wiersz.PAID_TIME);
+        pozycja.maPrace = true;
+      }
+    } else {
+      pozycja.rcwc += liczba(wiersz.TIME);
+      pozycja.maRCWC = true;
+    }
+    mapa.set(klucz, pozycja);
+  }
+  hr.forEach(wiersz => dodaj(wiersz, 'hr'));
+  rcwc.forEach(wiersz => dodaj(wiersz, 'rcwc'));
+  return [...mapa.values()].map(p => {
+    p.roznica = p.hr - p.rcwc;
+    if (p.blad) p.status = 'id';
+    else if (!p.maPrace && !p.maRCWC) p.status = 'nieob';
+    else if (p.maPrace && p.hr > 0 && (!p.maRCWC || Math.abs(p.rcwc) < 1e-9)) p.status = 'brak';
+    else if (!p.maPrace && p.maRCWC) p.status = 'rc';
+    else if (Math.abs(p.roznica) > 0.01) p.status = 'roznica';
+    else p.status = 'zgodne';
+    p.opis = {
+      id: 'Brak ID lub daty — sprawdź', nieob: 'Nieobecność / inna kategoria HR',
+      brak: 'Brak czasu w RCWC', rc: 'Tylko RCWC / brak czasu pracy w HR',
+      roznica: 'Różnica godzin', zgodne: 'Godziny zgodne'
+    }[p.status];
+    return p;
+  }).sort((a, b) => a.dzien.localeCompare(b.dzien) || a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+// FILTRY I PODSUMOWANIA. Status filtruje tylko szczegóły, nie sumy.
+// Lista zawiera wyłącznie daty wykryte w danych. Brak zaznaczenia oznacza brak wyników.
+function zbudujListeDat() {
+  const daty = [...new Set(wyniki.map(p => p.dzien))].sort();
+  pole('dateList').innerHTML = daty.map(dzien => `<label><input type="checkbox" value="${bezpiecznyTekst(dzien || '__BRAK_DATY__')}" checked> ${bezpiecznyTekst(dzien || 'Brak daty — do sprawdzenia')}</label>`).join('');
+  podpisDat();
+}
+function podpisDat() {
+  const pola = [...pole('dateList').querySelectorAll('input[type="checkbox"]')];
+  const wybrane = pola.filter(p => p.checked).length;
+  pole('dateLabel').textContent = wybrane === pola.length ? `Daty: wszystkie (${pola.length})` : `Daty: ${wybrane} z ${pola.length}`;
+}
+// Tygodnie ISO: od poniedziałku do niedzieli; rok tygodnia może różnić się od roku daty.
+function tydzienISO(dzien) {
+  if (!dzien) return '__BRAK_DATY__';
+  const data = new Date(dzien + 'T00:00:00Z');
+  if (Number.isNaN(data.getTime())) return '__BRAK_DATY__';
+  const dzienTygodnia = data.getUTCDay() || 7;
+  data.setUTCDate(data.getUTCDate() + 4 - dzienTygodnia);
+  const rok = data.getUTCFullYear();
+  const pierwszyDzienRoku = new Date(Date.UTC(rok, 0, 1));
+  const numer = Math.ceil(((data - pierwszyDzienRoku) / 86400000 + 1) / 7);
+  return `${rok}-W${String(numer).padStart(2, '0')}`;
+}
+function zbudujListeTygodni() {
+  const tygodnie = [...new Set(wyniki.map(p => tydzienISO(p.dzien)))].sort();
+  pole('weekList').innerHTML = tygodnie.map(tydzien =>
+    `<label><input type="checkbox" value="${bezpiecznyTekst(tydzien)}" checked> ${bezpiecznyTekst(tydzien === '__BRAK_DATY__' ? 'Brak daty — do sprawdzenia' : tydzien)}</label>`
+  ).join('');
+  podpisTygodni();
+}
+function podpisTygodni() {
+  const pola = [...pole('weekList').querySelectorAll('input[type="checkbox"]')];
+  const wybrane = pola.filter(p => p.checked).length;
+  pole('weekLabel').textContent = wybrane === pola.length ? `Tygodnie: wszystkie (${pola.length})` : `Tygodnie: ${wybrane} z ${pola.length}`;
+}
+function zakres() {
+  const szukaj = duze(pole('search').value);
+  const daty = new Set([...pole('dateList').querySelectorAll('input[type="checkbox"]:checked')].map(p => p.value));
+  const tygodnie = new Set([...pole('weekList').querySelectorAll('input[type="checkbox"]:checked')].map(p => p.value));
+  return wyniki.filter(p => (!szukaj || duze([p.nazwa, p.id, p.lokalizacja].join(' ')).includes(szukaj))
+    && daty.has(p.dzien || '__BRAK_DATY__') && tygodnie.has(tydzienISO(p.dzien)));
+}
+function grupuj(pozycje, tryb) {
+  const mapa = new Map();
+  for (const p of pozycje) {
+    // Brak ID pozostaje osobną pozycją, aby nie połączyć różnych ludzi.
+    const klucz = tryb === 'dni' ? p.dzien || '(brak daty)'
+      : p.id ? p.id + '|' + p.lokalizacja : Symbol('brak id');
+    const grupa = mapa.get(klucz) || {
+      id: p.id, nazwa: p.nazwa, lokalizacja: p.lokalizacja, dzien: p.dzien,
+      hr: 0, rcwc: 0, dni: new Set(), brak: new Set()
+    };
+    grupa.hr += p.hr;
+    grupa.rcwc += p.rcwc;
+    if (p.dzien) grupa.dni.add(p.dzien);
+    if (p.status === 'brak') grupa.brak.add(p.dzien + '|' + p.id + '|' + p.lokalizacja);
+    mapa.set(klucz, grupa);
+  }
+  return [...mapa.values()].sort((a, b) => tryb === 'dni'
+    ? a.dzien.localeCompare(b.dzien) : a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+// PROCENT KATEGORII: różnica godzin w kategorii podzielona przez wszystkie godziny pracy HR.
+// Filtr statusu nie zmienia podstawy, więc można porównywać kategorie między sobą.
+const kategorieStatusow = [
+  ['brak', 'Brak czasu w RCWC'],
+  ['roznica', 'Różnica godzin'],
+  ['rc', 'Tylko RCWC / brak czasu pracy w HR'],
+  ['zgodne', 'Godziny zgodne'],
+  ['nieob', 'Nieobecności / inne kategorie HR'],
+  ['id', 'Brak ID lub daty — sprawdź']
+];
+function statystykiKategorii(lista) {
+  const lacznyCzasHR = lista.reduce((suma, p) => suma + p.hr, 0);
+  return kategorieStatusow.map(([kod, nazwa]) => {
+    const pozycje = lista.filter(p => p.status === kod);
+    const hr = pozycje.reduce((suma, p) => suma + p.hr, 0);
+    const rcwc = pozycje.reduce((suma, p) => suma + p.rcwc, 0);
+    const roznica = hr - rcwc;
+    return { kod, nazwa, hr, rcwc, roznica, procent: lacznyCzasHR > 0 ? roznica / lacznyCzasHR * 100 : null };
+  });
+}
+function tekstProcentu(wartosc) {
+  return wartosc === null ? '—' : godziny(wartosc) + '%';
+}
+function pokazKategorie(lista) {
+  const statystyki = statystykiKategorii(lista);
+  for (const opcja of pole('status').options) {
+    if (opcja.value === 'all') {
+      opcja.textContent = `Wszystkie kategorie`;
+    } else {
+      const kategoria = statystyki.find(x => x.kod === opcja.value);
+      if (kategoria) opcja.textContent = `${kategoria.nazwa}: ${godziny(kategoria.roznica)} h (${tekstProcentu(kategoria.procent)} HR)`;
+    }
+  }
+  pole('categories').innerHTML = statystyki.map(k => `<tr><td>${bezpiecznyTekst(k.nazwa)}</td><td>${godziny(k.hr)}</td><td>${godziny(k.rcwc)}</td><td>${godziny(k.roznica)}</td><td>${tekstProcentu(k.procent)}</td></tr>`).join('');
+}
+function wyswietl() {
+  const lista = zakres();
+  pokazKategorie(lista);
+  const status = pole('status').value;
+  const szczegoly = lista.filter(p => status === 'all' || p.status === status);
+  const sumaHR = lista.reduce((suma, p) => suma + p.hr, 0);
+  const sumaRCWC = lista.reduce((suma, p) => suma + p.rcwc, 0);
+  const kafelki = [
+    ['Godziny HR — czas pracy', godziny(sumaHR)],
+    ['Godziny RCWC — wszystkie zadania', godziny(sumaRCWC)],
+    ['RCWC / HR', procent(sumaRCWC, sumaHR)],
+    ['Różnica HR − RCWC', godziny(sumaHR - sumaRCWC)],
+    ['Brak czasu w RCWC — osoba / dzień', lista.filter(p => p.status === 'brak').length],
+    ['Różnica godzin — osoba / dzień', lista.filter(p => p.status === 'roznica').length],
+    ['Różnica godzin / łączne godziny HR', tekstProcentu(sumaHR > 0 ? (sumaHR - sumaRCWC) / sumaHR * 100 : null)]
+  ];
+  pole('cards').innerHTML = kafelki.map(([nazwa, wartosc]) => `<div class="card"><b>${wartosc}</b><span>${nazwa}</span></div>`).join('');
+  pole('count').textContent = `Wyświetlono ${szczegoly.length} z ${lista.length} pozycji dla wybranego zakresu.`;
+  pole('body').innerHTML = szczegoly.map(p => `<tr><td>${bezpiecznyTekst(p.dzien || 'Brak')}</td><td>${bezpiecznyTekst(p.id || 'Brak')}</td><td>${bezpiecznyTekst(p.nazwa)}</td><td>${bezpiecznyTekst(p.lokalizacja)}</td><td class="num">${p.maPrace ? godziny(p.hr) : '—'}</td><td class="num">${p.maRCWC ? godziny(p.rcwc) : '—'}</td><td class="num">${p.maPrace ? godziny(p.roznica) : '—'}</td><td><span class="badge ${p.status === 'brak' ? 'bad' : p.status === 'zgodne' ? 'ok' : ''}">${bezpiecznyTekst(p.opis)}</span></td><td>${bezpiecznyTekst([...p.kategorie].join(', ') || '—')}</td></tr>`).join('');
+  podsumowanieDni = grupuj(lista, 'dni');
+  podsumowanieOsob = grupuj(lista, 'osoby');
+  pole('days').innerHTML = podsumowanieDni.map(p => `<tr><td>${bezpiecznyTekst(p.dzien || 'Brak daty')}</td><td>${godziny(p.hr)}</td><td>${godziny(p.rcwc)}</td><td>${godziny(p.hr - p.rcwc)}</td><td>${procent(p.rcwc, p.hr)}</td><td>${p.brak.size}</td></tr>`).join('');
+  pole('people').innerHTML = podsumowanieOsob.map(p => `<tr><td>${bezpiecznyTekst(p.id || 'Brak')}</td><td>${bezpiecznyTekst(p.nazwa)}</td><td>${bezpiecznyTekst(p.lokalizacja)}</td><td>${[...p.dni].sort().map(bezpiecznyTekst).join(', ') || '—'}</td><td>${godziny(p.hr)}</td><td>${godziny(p.rcwc)}</td><td>${godziny(p.hr - p.rcwc)}</td><td>${procent(p.rcwc, p.hr)}</td><td>${[...p.brak].map(x => bezpiecznyTekst(x.split('|')[0])).join(', ') || '—'}</td></tr>`).join('');
+}
+
+// EKSPORT DO EXCELA: tworzymy plik XLSX z trzema arkuszami.
+// Godziny są liczbami, dzięki czemu można je sumować w Excelu.
+function xmlTekst(wartosc) {
+  return String(wartosc ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+    .replace(/[&<>"']/g, znak => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&apos;'})[znak]);
+}
+function literaKolumny(numer) {
+  let wynik = '';
+  for (let n = numer + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+    wynik = String.fromCharCode(65 + (n - 1) % 26) + wynik;
+  }
+  return wynik;
+}
+function arkuszExcel(wiersze) {
+  const tresc = wiersze.map((wiersz, nrWiersza) => {
+    const komorki = wiersz.map((wartosc, nrKolumny) => {
+      if (wartosc === null || wartosc === undefined || wartosc === '') return '';
+      const adres = literaKolumny(nrKolumny) + (nrWiersza + 1);
+      if (typeof wartosc === 'number' && Number.isFinite(wartosc)) {
+        return `<c r="${adres}" s="2"><v>${wartosc}</v></c>`;
+      }
+      return `<c r="${adres}" t="inlineStr"${nrWiersza === 0 ? ' s="1"' : ''}><is><t xml:space="preserve">${xmlTekst(wartosc)}</t></is></c>`;
+    }).join('');
+    return `<row r="${nrWiersza + 1}">${komorki}</row>`;
+  }).join('');
+  const ostatnia = literaKolumny(Math.max(0, (wiersze[0] || []).length - 1));
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="20" width="22" customWidth="1"/></cols><sheetData>${tresc}</sheetData><autoFilter ref="A1:${ostatnia}${Math.max(1, wiersze.length)}"/></worksheet>`;
+}
+function sumaCRC32(bajty) {
+  let crc = 0xffffffff;
+  for (const bajt of bajty) {
+    crc ^= bajt;
+    for (let i = 0; i < 8; i++) crc = (crc >>> 1) ^ (0xedb88320 & -(crc & 1));
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+// ZIP bez kompresji: plik jest w pełni samodzielny i działa bez internetu.
+function archiwumZip(pliki) {
+  const encoder = new TextEncoder();
+  const fragmenty = [];
+  const katalog = [];
+  let przesuniecie = 0;
+  const naglowek = rozmiar => { const dane = new Uint8Array(rozmiar); return [dane, new DataView(dane.buffer)]; };
+  for (const [nazwa, tekstPliku] of pliki) {
+    const nazwaBajty = encoder.encode(nazwa);
+    const dane = encoder.encode(tekstPliku);
+    const crc = sumaCRC32(dane);
+    const [lokalny, l] = naglowek(30);
+    l.setUint32(0, 0x04034b50, true); l.setUint16(4, 20, true); l.setUint16(6, 0x800, true);
+    l.setUint32(14, crc, true); l.setUint32(18, dane.length, true); l.setUint32(22, dane.length, true);
+    l.setUint16(26, nazwaBajty.length, true);
+    const [centralny, c] = naglowek(46);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, dane.length, true); c.setUint32(24, dane.length, true);
+    c.setUint16(28, nazwaBajty.length, true); c.setUint32(42, przesuniecie, true);
+    fragmenty.push(lokalny, nazwaBajty, dane);
+    katalog.push(centralny, nazwaBajty);
+    przesuniecie += lokalny.length + nazwaBajty.length + dane.length;
+  }
+  const rozmiarKatalogu = katalog.reduce((suma, f) => suma + f.length, 0);
+  const [koniec, k] = naglowek(22);
+  k.setUint32(0, 0x06054b50, true); k.setUint16(8, pliki.length, true); k.setUint16(10, pliki.length, true);
+  k.setUint32(12, rozmiarKatalogu, true); k.setUint32(16, przesuniecie, true);
+  return new Blob([...fragmenty, ...katalog, koniec], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function przygotujExcel(arkusze) {
+  const pliki = [
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${arkusze.map((a,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${arkusze.map((a,i)=>`<sheet name="${xmlTekst(a.nazwa)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${arkusze.map((a,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${arkusze.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="2" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']
+  ];
+  arkusze.forEach((arkusz, i) => pliki.push([`xl/worksheets/sheet${i+1}.xml`, arkuszExcel(arkusz.wiersze)]));
+  return archiwumZip(pliki);
+}
+function eksportujExcel() {
+  const status = pole('status').value;
+  const lista = zakres();
+  const szczegoly = lista.filter(p => status === 'all' || p.status === status);
+  const procentLiczba = (rcwc, hr) => hr > 0 ? rcwc / hr * 100 : null;
+  const arkusze = [
+    { nazwa: 'Kategorie', wiersze: [
+      ['Kategoria', 'Godziny HR', 'Godziny RCWC', 'Różnica HR - RCWC', 'Różnica / łączne HR (%)'],
+      ...statystykiKategorii(lista).map(k => [k.nazwa, k.hr, k.rcwc, k.roznica, k.procent]),
+      ['RAZEM', lista.reduce((s, p) => s + p.hr, 0), lista.reduce((s, p) => s + p.rcwc, 0), lista.reduce((s, p) => s + p.hr - p.rcwc, 0), lista.reduce((s, p) => s + p.hr, 0) > 0 ? lista.reduce((s, p) => s + p.hr - p.rcwc, 0) / lista.reduce((s, p) => s + p.hr, 0) * 100 : null]
+    ]},
+    { nazwa: 'Szczegóły', wiersze: [
+      ['Data', 'ID pracownika', 'Pracownik', 'Lokalizacja', 'Godziny HR', 'Godziny RCWC', 'Różnica HR - RCWC', 'Status', 'Kategorie HR'],
+      ...szczegoly.map(p => [p.dzien, p.id, p.nazwa, p.lokalizacja, p.maPrace ? p.hr : null, p.maRCWC ? p.rcwc : null, p.maPrace ? p.roznica : null, p.opis, [...p.kategorie].join(', ')])
+    ]},
+    { nazwa: 'Podsumowanie dni', wiersze: [
+      ['Data', 'Godziny HR', 'Godziny RCWC', 'Różnica HR - RCWC', 'RCWC / HR (%)', 'Osoby bez czasu RCWC'],
+      ...podsumowanieDni.map(p => [p.dzien, p.hr, p.rcwc, p.hr - p.rcwc, procentLiczba(p.rcwc, p.hr), p.brak.size])
+    ]},
+    { nazwa: 'Podsumowanie pracowników', wiersze: [
+      ['ID', 'Pracownik', 'Lokalizacja', 'Dni', 'Godziny HR', 'Godziny RCWC', 'Różnica HR - RCWC', 'RCWC / HR (%)', 'Dni bez czasu RCWC'],
+      ...podsumowanieOsob.map(p => [p.id, p.nazwa, p.lokalizacja, [...p.dni].sort().join(', '), p.hr, p.rcwc, p.hr - p.rcwc, procentLiczba(p.rcwc, p.hr), [...p.brak].map(x => x.split('|')[0]).join(', ')])
+    ]}
+  ];
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(przygotujExcel(arkusze));
+  link.download = 'Porownanie_RCWC_HR_v4.xlsx';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+pole('run').onclick = async () => {
+  try {
+    if (!pole('hr').files[0] || !pole('rc').files[0]) throw Error('Wybierz oba pliki.');
+    pole('run').disabled = true;
+    pole('message').className = 'notice';
+    pole('message').textContent = 'Wczytywanie i porównywanie danych…';
+    const [hr, rcwc] = await Promise.all([
+      wczytajExcel(pole('hr').files[0], ['PAYROLL_ID', 'PAYROLL_DATE', 'CATEGORY', 'PAID_TIME', 'SAP_CODE']),
+      wczytajExcel(pole('rc').files[0], ['PAYROLL_ID', 'DATE', 'TIME', 'SAP_CODE'])
+    ]);
+    wyniki = porownaj(hr, rcwc);
+    zbudujListeDat();
+    zbudujListeTygodni();
+    const ileHR = hr.filter(w => !wierszTechniczny(w, 'hr')).length;
+    const ileRCWC = rcwc.filter(w => !wierszTechniczny(w, 'rcwc')).length;
+    pole('message').textContent = `Wczytano ${ileHR} wierszy danych HR i ${ileRCWC} wierszy danych RCWC. Wiersze Total i opisy filtrów pominięto.`;
+    pole('results').hidden = false;
+    pole('export').disabled = false;
+    wyswietl();
+  } catch (blad) {
+    pole('message').className = 'notice error';
+    pole('message').textContent = blad.message;
+  } finally { pole('run').disabled = false; }
+};
+['search', 'status'].forEach(id => pole(id).addEventListener('input', wyswietl));
+pole('weekList').addEventListener('change', () => { podpisTygodni(); wyswietl(); });
+pole('selectAllWeeks').onclick = () => {
+  pole('weekList').querySelectorAll('input').forEach(p => p.checked = true);
+  podpisTygodni(); wyswietl();
+};
+pole('clearWeeks').onclick = () => {
+  pole('weekList').querySelectorAll('input').forEach(p => p.checked = false);
+  podpisTygodni(); wyswietl();
+};
+pole('dateList').addEventListener('change', () => { podpisDat(); wyswietl(); });
+pole('selectAllDates').onclick = () => {
+  pole('dateList').querySelectorAll('input').forEach(p => p.checked = true);
+  podpisDat(); wyswietl();
+};
+pole('clearDates').onclick = () => {
+  pole('dateList').querySelectorAll('input').forEach(p => p.checked = false);
+  podpisDat(); wyswietl();
+};
+pole('export').onclick = eksportujExcel;
+
+</script></body></html>
